@@ -42,7 +42,7 @@ url = { version = "2.5.9", features = ["serde"] }
 which = "8.0.7"
 regex = "1.13.2"
 libsql = "0.10.0"
-turso = "0.8.4"
+turso = { version = "0.8.4", default-features = false, features = ["mimalloc"] }
 
 [dev-dependencies]
 mockall = "0.15.0"
