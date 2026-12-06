@@ -1,6 +1,6 @@
 use crate::database_drivers::DatabaseDriver;
 use anyhow::{bail, Result};
-use log::info;
+use log::{info, warn};
 use std::future::Future;
 use std::pin::Pin;
 use turso::{Builder, Connection};
@@ -30,7 +30,10 @@ impl TursoDriver {
 
         info!("Connecting to local Turso database at: {}", path);
 
-        let db = Builder::new_local(path).build().await?;
+        let db = Builder::new_local(path)
+            .experimental_custom_types(true)
+            .build()
+            .await?;
         let conn = db.connect()?;
 
         Ok(TursoDriver {
@@ -50,20 +53,22 @@ impl DatabaseDriver for TursoDriver {
     ) -> Pin<Box<dyn Future<Output = Result<(), anyhow::Error>> + '_>> {
         let fut = async move {
             if run_in_transaction {
-                // Turso SDK doesn't have execute_transactional_batch, so we wrap in BEGIN/COMMIT
+                // Turso SDK executes multi-statement SQL with execute_batch; wrap in BEGIN/COMMIT
                 self.conn.execute("BEGIN TRANSACTION", ()).await?;
-                match self.conn.execute(query, ()).await {
+                match self.conn.execute_batch(query).await {
                     Ok(_) => {
                         self.conn.execute("COMMIT", ()).await?;
                         Ok(())
                     }
                     Err(e) => {
-                        let _ = self.conn.execute("ROLLBACK", ()).await;
+                        if let Err(rollback_err) = self.conn.execute("ROLLBACK", ()).await {
+                            warn!("failed to rollback transaction: {rollback_err}");
+                        }
                         Err(e.into())
                     }
                 }
             } else {
-                self.conn.execute(query, ()).await?;
+                self.conn.execute_batch(query).await?;
                 Ok(())
             }
         };
@@ -353,5 +358,86 @@ mod tests {
             utils::quote_identifier("migrations.migrations", "\""),
             "\"migrations\".\"migrations\""
         );
+    }
+
+    #[tokio::test]
+    async fn test_turso_custom_type_migration() {
+        let tmp_dir = tempfile::TempDir::new().unwrap();
+        let db_path = tmp_dir.path().join("custom_types.sqlite");
+        let db_url = format!("turso://{}", db_path.display());
+
+        let mut driver = TursoDriver::new(
+            &db_url,
+            None,
+            "schema_migrations".to_string(),
+            tmp_dir.path().to_string_lossy().to_string(),
+            "schema.sql".to_string(),
+        )
+        .await
+        .unwrap();
+
+        let migration = r#"
+CREATE TYPE ValidatedJson BASE text
+    ENCODE json(value)
+    DECODE value;
+
+CREATE TABLE documents (
+    id INTEGER PRIMARY KEY,
+    payload ValidatedJson NOT NULL
+) STRICT;
+"#;
+
+        driver.execute(migration, true).await.unwrap();
+        driver.dump_database_schema().await.unwrap();
+
+        let schema_path = tmp_dir.path().join("schema.sql");
+        let schema = std::fs::read_to_string(schema_path).unwrap();
+        assert!(schema.contains("CREATE TABLE documents"));
+    }
+
+    #[tokio::test]
+    async fn test_turso_custom_type_up_and_down() {
+        let tmp_dir = tempfile::TempDir::new().unwrap();
+        let migrations_dir = tmp_dir.path().join("migrations");
+        std::fs::create_dir_all(&migrations_dir).unwrap();
+
+        std::fs::write(
+            migrations_dir.join("1700000000_create_json_type.up.sql"),
+            "CREATE TYPE ValidatedJson BASE text ENCODE json(value) DECODE value;\n",
+        )
+        .unwrap();
+        std::fs::write(
+            migrations_dir.join("1700000000_create_json_type.down.sql"),
+            "DROP TYPE ValidatedJson;\n",
+        )
+        .unwrap();
+
+        let db_path = tmp_dir.path().join("db.sqlite");
+        let db_url = format!("turso://{}", db_path.display());
+
+        crate::migrate::up(
+            db_url.clone(),
+            None,
+            "schema_migrations".to_string(),
+            migrations_dir.to_string_lossy().to_string(),
+            "schema.sql".to_string(),
+            Some(5),
+            true,
+        )
+        .await
+        .unwrap();
+
+        crate::migrate::down(
+            db_url,
+            None,
+            "schema_migrations".to_string(),
+            migrations_dir.to_string_lossy().to_string(),
+            "schema.sql".to_string(),
+            Some(5),
+            true,
+            &1,
+        )
+        .await
+        .unwrap();
     }
 }

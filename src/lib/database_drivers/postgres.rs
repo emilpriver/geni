@@ -2,8 +2,7 @@ use crate::database_drivers::DatabaseDriver;
 use anyhow::{bail, Result};
 use log::info;
 use sqlx::postgres::PgRow;
-use sqlx::Executor;
-use sqlx::{Connection, PgConnection, Row};
+use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection, Row};
 use std::future::Future;
 use std::pin::Pin;
 
@@ -75,7 +74,7 @@ impl DatabaseDriver for PostgresDriver {
         let fut = async move {
             if run_in_transaction {
                 let mut tx = self.db.begin().await?;
-                match tx.execute(query).await {
+                match tx.execute(sqlx::raw_sql(AssertSqlSafe(query))).await {
                     Ok(_) => {
                         tx.commit().await?;
                     }
@@ -86,7 +85,7 @@ impl DatabaseDriver for PostgresDriver {
                 }
                 return Ok(());
             } else {
-                self.db.execute(query).await?;
+                self.db.execute(sqlx::raw_sql(AssertSqlSafe(query))).await?;
             }
 
             Ok(())
@@ -107,18 +106,22 @@ impl DatabaseDriver for PostgresDriver {
                     "CREATE SCHEMA IF NOT EXISTS {}",
                     utils::quote_identifier(schema, "\"")
                 );
-                sqlx::query(&create_schema).execute(&mut self.db).await?;
+                sqlx::query(AssertSqlSafe(create_schema))
+                    .execute(&mut self.db)
+                    .await?;
             }
 
             let query = format!(
                 "CREATE TABLE IF NOT EXISTS {} (id VARCHAR(255) PRIMARY KEY)",
                 table,
             );
-            sqlx::query(query.as_str()).execute(&mut self.db).await?;
+            sqlx::query(AssertSqlSafe(query))
+                .execute(&mut self.db)
+                .await?;
 
             let query = format!("SELECT id FROM {} ORDER BY id DESC", table);
 
-            let result: Vec<String> = sqlx::query(query.as_str())
+            let result: Vec<String> = sqlx::query(AssertSqlSafe(query))
                 .map(|row: PgRow| row.get("id"))
                 .fetch_all(&mut self.db)
                 .await?;
@@ -136,7 +139,7 @@ impl DatabaseDriver for PostgresDriver {
         let fut = async move {
             let table = utils::quote_identifier(&self.migrations_table, "\"");
             let query = format!("INSERT INTO {} (id) VALUES ($1)", table);
-            sqlx::query(query.as_str())
+            sqlx::query(AssertSqlSafe(query))
                 .bind(id)
                 .execute(&mut self.db)
                 .await?;
@@ -153,7 +156,7 @@ impl DatabaseDriver for PostgresDriver {
         let fut = async move {
             let table = utils::quote_identifier(&self.migrations_table, "\"");
             let query = format!("DELETE FROM {} WHERE id = $1", table);
-            sqlx::query(query.as_str())
+            sqlx::query(AssertSqlSafe(query))
                 .bind(id)
                 .execute(&mut self.db)
                 .await?;
@@ -169,7 +172,9 @@ impl DatabaseDriver for PostgresDriver {
             let query = format!("CREATE DATABASE {}", self.db_name);
 
             let mut client = PgConnection::connect(self.url.as_str()).await?;
-            sqlx::query(query.as_str()).execute(&mut client).await?;
+            sqlx::query(AssertSqlSafe(query))
+                .execute(&mut client)
+                .await?;
             Ok(())
         };
 
@@ -181,7 +186,9 @@ impl DatabaseDriver for PostgresDriver {
             let query = format!("DROP DATABASE {}", self.db_name);
 
             let mut client = PgConnection::connect(self.url.as_str()).await?;
-            sqlx::query(query.as_str()).execute(&mut client).await?;
+            sqlx::query(AssertSqlSafe(query))
+                .execute(&mut client)
+                .await?;
             Ok(())
         };
 

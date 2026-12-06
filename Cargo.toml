@@ -2,6 +2,7 @@
 name = "geni"
 version = "1.3.3"
 edition = "2021"
+rust-version = "1.94.0"
 resolver = "2"
 description = "A standalone database CLI migration tool"
 repository = "https://github.com/emilpriver/geni"
@@ -25,28 +26,29 @@ name = "geni"
 path = "src/bin/geni/bin.rs"
 
 [dependencies]
-async-trait = "0.1.89"
-anyhow = "1.0.101"
-chrono = { version = "0.4.43", features = ["serde"] }
-clap = { version = "4.5.57", features = ["env", "string", "derive", "cargo"] }
-futures = "0.3.31"
-serde = { version = "1.0.228", features = ["derive"] }
-log = { version = "0.4.29", features = ["max_level_debug", "serde"] }
-serde_json = "1.0.149"
+async-trait = "0.1.92"
+anyhow = "1.0.105"
+chrono = { version = "0.4.45", features = ["serde"] }
+clap = { version = "4.6.10", features = ["env", "string", "derive", "cargo"] }
+dotenvy = "0.15.7"
+futures = "0.3.34"
+serde = { version = "1.0.229", features = ["derive"] }
+log = { version = "0.4.35", features = ["max_level_debug", "serde"] }
+serde_json = "1.0.154"
 simplelog = "0.12.2"
-tokio = { version = "1.49.0", features = ["full"] }
-sqlx = { version = "0.8.6",  features = ["runtime-tokio", "chrono", "postgres", "mysql", "time"] }
-url = { version = "2.5.8", features = ["serde"] }
-which = "8.0.0"
-regex = "1.12.3"
-libsql = "0.9.30"
-turso = "0.6.1"
+tokio = { version = "1.54.1", features = ["full"] }
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls", "chrono", "postgres", "mysql", "mysql-rsa", "time"] }
+url = { version = "2.5.9", features = ["serde"] }
+which = "8.0.7"
+regex = "1.13.2"
+libsql = "0.10.0"
+turso = "0.8.4"
 
 [dev-dependencies]
-mockall = "0.14.0"
-tempfile = "3.24.0"
-testcontainers = "0.27.2"
-serial_test = "3.2.0"
+mockall = "0.15.0"
+tempfile = "3.27.0"
+testcontainers = "0.28.0"
+serial_test = "4.0.1"
 
 [profile.release]
 opt-level = 'z'     

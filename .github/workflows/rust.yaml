@@ -19,94 +19,94 @@ jobs:
     - name: Run verify-version.sh
       if: startsWith(github.ref, 'refs/tags/')
       run: chmod +x scripts/verify-version.sh && scripts/verify-version.sh
+    - name: Check formatting
+      run: cargo fmt --all --check
+    - name: Run clippy
+      run: cargo clippy --lib --bins -- -D warnings
     - name: Run tests
       run: cargo test --verbose
   build-binary:
     needs: [test]
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: linux
             image: ubuntu-latest
-            arch: 386
-            setup: |
-              sudo apt-get update
-              sudo apt-get install -qq gcc-i686-linux-gnu
-              sudo apt-get install -qq libssl-dev
-              sudo apt-get install -qq gcc-multilib
-            env: {}
-          - os: linux
-            image: ubuntu-latest
             arch: amd64
+            target: x86_64-unknown-linux-gnu
+            expected_arch: x86-64
             env: {}
           - os: linux
-            image: ubuntu-latest
-            arch: arm
-            setup: |
-              sudo apt-get update
-              sudo apt-get install -qq gcc-arm-linux-gnueabi 
-              sudo apt-get install -qq libssl-dev
-            env: 
-              TARGET: aarch64-unknown-linux-gnu
-          - os: linux
-            image: ubuntu-latest
+            image: ubuntu-24.04-arm
             arch: arm64
-            setup: |
-              sudo apt-get update
-              sudo apt-get install -qq gcc-aarch64-linux-gnu
-              sudo apt-get install -qq libssl-dev
-            env:
-              TARGET: aarch64-unknown-linux-gnu
+            target: aarch64-unknown-linux-gnu
+            expected_arch: ARM aarch64
+            env: {}
           - os: macos
-            image: macos-latest
+            image: macos-15-intel
             arch: amd64
-            env:
-              TARGET: aarch64-apple-darwin
+            target: x86_64-apple-darwin
+            expected_arch: x86_64
+            env: {}
           - os: macos
             image: macos-latest
             arch: arm64
-            env: 
-              TARGET: x86_64h-apple-darwin
+            target: aarch64-apple-darwin
+            expected_arch: arm64
+            env: {}
           - os: windows
             image: windows-latest
             arch: amd64
+            target: x86_64-pc-windows-msvc
+            expected_arch: x86-64
             env:
               CC: cl.exe
               CFLAGS: -x
-              TARGET: x86_64-pc-windows-msvc
     name: Build (${{ matrix.os }}/${{ matrix.arch }})
     runs-on: ${{ matrix.image }}
     env: ${{ matrix.env }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4  
-      - name: Setup environment
-        run: ${{ matrix.setup }}
+        uses: actions/checkout@v4
       - name: Install compiler for Windows
-        if: ${{matrix.os == 'windows'}}
+        if: ${{ matrix.os == 'windows' }}
         id: install_cc
         uses: rlalik/setup-cpp-compiler@master
         with:
           compiler: latest
-      - if: ${{matrix.os == 'windows'}}
+      - if: ${{ matrix.os == 'windows' }}
         name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@v1.12.1
+      - name: Install Rust target
+        shell: bash
+        run: rustup target add ${{ matrix.target }}
       - name: Build
-        run: cargo build --release --verbose
-      - name: Rename package 
-        if: ${{matrix.os != 'windows'}}
+        shell: bash
+        run: cargo build --release --verbose --target ${{ matrix.target }}
+      - name: Rename package
+        if: ${{ matrix.os != 'windows' }}
         shell: bash
         run: |
-          cp target/release/geni geni-${{matrix.os}}-${{matrix.arch}}
-      - name: Rename package 
-        if: ${{matrix.os == 'windows'}}
+          cp target/${{ matrix.target }}/release/geni geni-${{ matrix.os }}-${{ matrix.arch }}
+      - name: Rename package
+        if: ${{ matrix.os == 'windows' }}
         shell: bash
         run: |
-          cp target/release/geni.exe geni-${{matrix.os}}-${{matrix.arch}}
+          cp target/${{ matrix.target }}/release/geni.exe geni-${{ matrix.os }}-${{ matrix.arch }}
+      - name: Verify binary architecture
+        shell: bash
+        run: |
+          INFO=$(file geni-${{ matrix.os }}-${{ matrix.arch }})
+          echo "$INFO"
+          echo "$INFO" | grep -q "${{ matrix.expected_arch }}" || {
+            echo "Expected architecture '${{ matrix.expected_arch }}' not found in: $INFO"
+            exit 1
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}-${{ matrix.arch }}
-          path: geni-${{matrix.os}}-${{matrix.arch}}
+          path: geni-${{ matrix.os }}-${{ matrix.arch }}
       - name: Publish to release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v1
@@ -145,6 +145,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     steps:
     - uses: actions/checkout@v4
+    - uses: actions/download-artifact@v4
+      with:
+        name: linux-amd64
     - name: Start MariaDB
       run: |
         docker run -d \
