@@ -16,8 +16,7 @@ async fn resolve_database_connection_or_exit(
     }
 }
 
-#[tokio::main]
-async fn main() {
+fn main() {
     TermLogger::init(
         LevelFilter::Info,
         Config::default(),
@@ -26,8 +25,35 @@ async fn main() {
     )
     .expect("Failed to initialize logger");
 
-    let matches = config::cli_command().get_matches();
+    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    let mut matches = config::cli_command().get_matches_from(&args);
 
+    match config::load_env_files_from_matches(&matches) {
+        Ok(true) => {
+            matches = config::cli_command().get_matches_from(args);
+        }
+        Ok(false) => {}
+        Err(err) => {
+            error!("{err:#}");
+            std::process::exit(1);
+        }
+    }
+
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(err) => {
+            error!("failed to initialize tokio runtime: {err}");
+            std::process::exit(1);
+        }
+    };
+
+    runtime.block_on(run(matches));
+}
+
+async fn run(matches: clap::ArgMatches) {
     let migration_path = config::migration_folder();
     let wait_timeout = config::wait_timeout();
     let migrations_table = config::migrations_table();

@@ -217,6 +217,12 @@ You can also pass the database URL as a flag instead of an environment variable:
 geni --database-url "postgres://postgres@127.0.0.1:5432/app?sslmode=disable" up
 ```
 
+Or load environment variables from a specific file with `--env-file` (can be repeated; precedence is CLI flags > existing process environment variables > `--env-file`):
+
+```bash
+geni --env-file .env.local up
+```
+
 ### Rollback migrations
 
 Rollbacking last added migrations can be done using
