@@ -1,5 +1,20 @@
 ## Unreleased
 
+## [v1.3.4] - 2026-12-06
+
+### Added
+
+* Added repeatable `--env-file <PATH>` CLI flag to load environment variables from specific `.env` files ([#308](https://github.com/emilpriver/geni/issues/308))
+
+### Changed
+
+* Updated dependencies to latest stable versions (`sqlx 0.9.1`, `libsql 0.10.0`, `turso 0.8.4`, `clap 4.6.10`, `tokio 1.54.1`, and more) and set MSRV to Rust `1.94.0` ([#312](https://github.com/emilpriver/geni/pull/312))
+
+### Fixed
+
+* Fixed release builds producing x86-64 binaries for `geni-linux-arm64` and swapped macOS architectures by using native ARM64/Intel runners with explicit `--target` and binary architecture verification ([#305](https://github.com/emilpriver/geni/issues/305))
+* Fixed Turso local migrations failing on custom types (`CREATE TYPE`) by enabling `experimental_custom_types` and switching migration execution to `execute_batch` ([#309](https://github.com/emilpriver/geni/issues/309))
+
 ## [v1.3.2] - 2026-05-04
 
 * Improved schema dump for PostgreSQL, MariaDB, and MySQL databases. ([#301](https://github.com/emilpriver/geni/pull/301))
