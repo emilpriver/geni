@@ -79,10 +79,8 @@ jobs:
         name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@v1.12.1
       - name: Install Rust target
-        shell: bash
         run: rustup target add ${{ matrix.target }}
       - name: Build
-        shell: bash
         run: cargo build --release --verbose --target ${{ matrix.target }}
       - name: Rename package
         if: ${{ matrix.os != 'windows' }}
