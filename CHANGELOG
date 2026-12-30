@@ -1,5 +1,11 @@
 ## Unreleased
 
+## [v1.4.0] - 2026-12-30
+
+### Changed
+
+* Updated dependencies to latest stable versions (`tokio 1.55.1`, `serde 1.0.230`, `serde_json 1.0.158`, `chrono 0.4.46`, `libsql 0.10.1`, `async-trait 0.1.95`, `testcontainers 0.29.2`, and more) ([#313](https://github.com/emilpriver/geni/pull/313))
+
 ## [v1.3.4] - 2026-12-06
 
 ### Added
